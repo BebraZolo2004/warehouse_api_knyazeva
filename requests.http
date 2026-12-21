@@ -1,44 +1,79 @@
-# Запросы для демонстрации. В VS Code нужно расширение REST Client, в JetBrains IDE всё встроено.
-# Над каждым запросом появляется ссылка «Send Request».
-# items заменить на свой ресурс, тела на поля своей сущности.
-
 @base = http://localhost:8000
 
-### Сервис жив?
+### Проверка работоспособности сервиса
 GET {{base}}/health
 
-### Создать
-POST {{base}}/api/items
+### Создать товар
+POST {{base}}/api/products
 Content-Type: application/json
 
-{ "title": "Первая запись" }
+{
+  "name": "Ноутбук Lenovo",
+  "article": "NB-001",
+  "quantity": 10
+}
 
-### Список
-GET {{base}}/api/items
-
-### Получить одну запись
-GET {{base}}/api/items/1
-
-### Изменить
-PATCH {{base}}/api/items/1
+### Создать второй товар
+POST {{base}}/api/products
 Content-Type: application/json
 
-{ "title": "Изменённая запись" }
+{
+  "name": "Мышь Logitech",
+  "article": "MS-001",
+  "quantity": 25
+}
 
-### Удалить
-DELETE {{base}}/api/items/1
+### Получить список товаров
+GET {{base}}/api/products
 
-### После удаления должен быть 404
-GET {{base}}/api/items/1
+### Получить товар по ID
+GET {{base}}/api/products/1
 
-### Сломанный JSON, должен быть 400
-POST {{base}}/api/items
+### Изменить количество товара
+PATCH {{base}}/api/products/1
 Content-Type: application/json
 
-{ "title":
+{
+  "quantity": 15
+}
 
-### Пустое обязательное поле, должен быть 400
-POST {{base}}/api/items
+### Удалить товар
+DELETE {{base}}/api/products/2
+
+### Проверить, что удалённый товар не найден
+GET {{base}}/api/products/2
+
+### Фильтрация по артикулу
+GET {{base}}/api/products?article=NB-001
+
+### Пагинация: первые 10 товаров
+GET {{base}}/api/products?limit=10&offset=0
+
+### Проверка пустого названия (ожидается 400)
+POST {{base}}/api/products
 Content-Type: application/json
 
-{ "title": "" }
+{
+  "name": "",
+  "article": "NB-002",
+  "quantity": 5
+}
+
+### Проверка отрицательного количества (ожидается 400)
+POST {{base}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Монитор",
+  "article": "MN-001",
+  "quantity": -5
+}
+
+### Проверка неизвестного товара (ожидается 404)
+GET {{base}}/api/products/999999
+
+### Проверка некорректного JSON (ожидается 400)
+POST {{base}}/api/products
+Content-Type: application/json
+
+{ "name":
