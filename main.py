@@ -1,7 +1,14 @@
-from fastapi import FastAPI, HTTPException, Request, Query
+from fastapi import FastAPI, HTTPException, Request, Query, Depends
 from fastapi.responses import Response, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, StrictInt, StrictStr, Field, ConfigDict, field_validator
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+
+from database import SessionLocal
+from models import ProductDB, StockMovementDB
+
+
 
 app = FastAPI(
     title="Warehouse API",
@@ -20,6 +27,15 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+
+# Подключение к базе данных
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 @app.middleware("http")
@@ -75,7 +91,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
-# Модель товара
+# Модель входных данных товара
 class Product(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -91,9 +107,19 @@ class Product(BaseModel):
         return value
 
 
-# Временное хранилище товаров
-products = {}
-next_id = 1
+# Модель входных данных движения товара
+class StockMovementCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    movement_type: StrictStr
+    quantity: StrictInt = Field(gt=0)
+
+    @field_validator("movement_type")
+    @classmethod
+    def validate_movement_type(cls, value):
+        if value not in ("in", "out"):
+            raise ValueError("Тип движения должен быть in или out")
+        return value
 
 
 # Проверка работоспособности сервера
@@ -107,50 +133,72 @@ def health_check():
 def get_products(
     limit: int = Query(default=10, ge=1),
     offset: int = Query(default=0, ge=0),
-    article: str = None
+    article: str = None,
+    db: Session = Depends(get_db)
 ):
-    result = list(products.values())
+    query = db.query(ProductDB)
 
     if article is not None:
-        result = [
-            product for product in result
-            if product["article"] == article
-        ]
+        query = query.filter(ProductDB.article == article)
 
-    return result[offset:offset + limit]
+    return query.order_by(ProductDB.id).offset(offset).limit(limit).all()
 
 
 # Получение одного товара по ID
 @app.get("/api/products/{product_id}")
-def get_product(product_id: int):
-    if product_id not in products:
+def get_product(
+    product_id: int,
+    db: Session = Depends(get_db)
+):
+    product = db.query(ProductDB).filter(
+        ProductDB.id == product_id
+    ).first()
+
+    if product is None:
         raise HTTPException(status_code=404, detail="Товар не найден")
 
-    return products[product_id]
+    return product
 
 
 # Создание товара
 @app.post("/api/products", status_code=201)
-def create_product(product: Product):
-    global next_id
+def create_product(
+    product: Product,
+    db: Session = Depends(get_db)
+):
+    new_product = ProductDB(
+        name=product.name,
+        article=product.article,
+        quantity=product.quantity
+    )
 
-    new_product = {
-        "id": next_id,
-        "name": product.name,
-        "article": product.article,
-        "quantity": product.quantity
-    }
+    db.add(new_product)
 
-    products[next_id] = new_product
-    next_id += 1
+    try:
+        db.commit()
+        db.refresh(new_product)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Товар с таким артикулом уже существует"
+        )
 
     return new_product
 
 
 # Изменение товара
 @app.patch("/api/products/{product_id}")
-def update_product(product_id: int, product: dict):
-    if product_id not in products:
+def update_product(
+    product_id: int,
+    product: dict,
+    db: Session = Depends(get_db)
+):
+    db_product = db.query(ProductDB).filter(
+        ProductDB.id == product_id
+    ).first()
+
+    if db_product is None:
         raise HTTPException(status_code=404, detail="Товар не найден")
 
     allowed_fields = {"name", "article", "quantity"}
@@ -197,17 +245,97 @@ def update_product(product_id: int, product: dict):
                     }
                 )
 
-    products[product_id].update(product)
+    for field, value in product.items():
+        setattr(db_product, field, value)
 
-    return products[product_id]
+    try:
+        db.commit()
+        db.refresh(db_product)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Товар с таким артикулом уже существует"
+        )
+
+    return db_product
 
 
 # Удаление товара
 @app.delete("/api/products/{product_id}", status_code=204)
-def delete_product(product_id: int):
-    if product_id not in products:
+def delete_product(
+    product_id: int,
+    db: Session = Depends(get_db)
+):
+    product = db.query(ProductDB).filter(
+        ProductDB.id == product_id
+    ).first()
+
+    if product is None:
         raise HTTPException(status_code=404, detail="Товар не найден")
 
-    del products[product_id]
+    db.delete(product)
+    db.commit()
 
     return Response(status_code=204)
+
+
+# Создание движения товара
+@app.post("/api/products/{product_id}/movements", status_code=201)
+def create_movement(
+    product_id: int,
+    movement: StockMovementCreate,
+    db: Session = Depends(get_db)
+):
+    product = db.query(ProductDB).filter(
+        ProductDB.id == product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+
+    if movement.movement_type == "out" and product.quantity < movement.quantity:
+        raise HTTPException(
+            status_code=409,
+            detail="Недостаточно товара на складе"
+        )
+
+    if movement.movement_type == "in":
+        product.quantity += movement.quantity
+    else:
+        product.quantity -= movement.quantity
+
+    new_movement = StockMovementDB(
+        product_id=product_id,
+        movement_type=movement.movement_type,
+        quantity=movement.quantity
+    )
+
+    db.add(new_movement)
+
+    try:
+        db.commit()
+        db.refresh(new_movement)
+    except Exception:
+        db.rollback()
+        raise
+
+    return new_movement
+
+
+# Получение списка движений товара
+@app.get("/api/products/{product_id}/movements")
+def get_movements(
+    product_id: int,
+    db: Session = Depends(get_db)
+):
+    product = db.query(ProductDB).filter(
+        ProductDB.id == product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+
+    return db.query(StockMovementDB).filter(
+        StockMovementDB.product_id == product_id
+    ).order_by(StockMovementDB.id).all()

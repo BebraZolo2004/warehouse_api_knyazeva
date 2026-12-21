@@ -44,5 +44,14 @@
     "param": "article",
     "value": "NB-001",
     "other": "NB-002"
+  },
+  "text_field": "name",
+  "child": {
+    "resource": "movements",
+    "create": {
+      "movement_type": "in",
+      "quantity": 5
+    },
+    "parent_field": "product_id"
   }
 }
