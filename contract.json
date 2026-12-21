@@ -14,31 +14,35 @@
     "quantity": 15
   },
   "required_field": "name",
-  "errors": {
-    "status_code": 400,
-    "response_fields": [
-      "error",
-      "field"
-    ],
-    "invalid_examples": [
-      {
+  "errors": [
+    {
+      "field": "name",
+      "body": {
         "name": "",
         "article": "NB-002",
         "quantity": 5
-      },
-      {
+      }
+    },
+    {
+      "field": "article",
+      "body": {
+        "name": "Ноутбук",
+        "article": "",
+        "quantity": 5
+      }
+    },
+    {
+      "field": "quantity",
+      "body": {
         "name": "Ноутбук",
         "article": "NB-003",
         "quantity": -1
       }
-    ]
-  },
-  "filter": {
-    "field": "article",
-    "example": "NB-001",
-    "pagination": {
-      "limit": 10,
-      "offset": 0
     }
+  ],
+  "filter": {
+    "param": "article",
+    "value": "NB-001",
+    "other": "NB-002"
   }
 }
