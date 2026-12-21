@@ -1,4 +1,7 @@
 import os
+import time
+from collections import defaultdict, deque
+from threading import Lock
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -10,7 +13,7 @@ from argon2.exceptions import (
 )
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, StrictStr, Field
@@ -38,6 +41,13 @@ password_hasher = PasswordHasher()
 
 basic_scheme = HTTPBasic(auto_error=False)
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# Ограничение неудачных попыток входа
+failed_login_attempts = defaultdict(deque)
+login_attempts_lock = Lock()
+
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_ATTEMPT_WINDOW = 60
 
 
 class UserRegister(BaseModel):
@@ -102,6 +112,7 @@ def create_access_token(user_id: int) -> str:
 
 
 def get_current_user(
+    request: Request,
     basic: HTTPBasicCredentials | None = Depends(basic_scheme),
     bearer: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ):
@@ -130,11 +141,32 @@ def get_current_user(
             ).first()
 
         elif basic is not None:
+            client_ip = request.client.host if request.client else "unknown"
+            current_time = time.monotonic()
+
+            with login_attempts_lock:
+                attempts = failed_login_attempts[client_ip]
+
+                while attempts and current_time - attempts[0] >= LOGIN_ATTEMPT_WINDOW:
+                    attempts.popleft()
+
+                if len(attempts) >= MAX_LOGIN_ATTEMPTS:
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Слишком много неудачных попыток входа. Попробуйте позже."
+                    )
+
             user = authenticate_user(
                 db,
                 basic.username,
                 basic.password
             )
+
+            with login_attempts_lock:
+                if user is None:
+                    failed_login_attempts[client_ip].append(time.monotonic())
+                else:
+                    failed_login_attempts[client_ip].clear()
 
         else:
             raise HTTPException(
@@ -199,20 +231,55 @@ def register_user(
 
 @router.post("/auth/login")
 def login(
-    data: UserRegister,
+    request: Request,
+    data: UserRegister | None = None,
+    credentials: HTTPBasicCredentials | None = Depends(basic_scheme),
     db: Session = Depends(get_db)
 ):
-    user = authenticate_user(
-        db,
-        data.username,
-        data.password
-    )
-
-    if user is None:
+    # Поддерживаем JSON и Basic Auth
+    if data is not None:
+        username = data.username
+        password = data.password
+    elif credentials is not None:
+        username = credentials.username
+        password = credentials.password
+    else:
         raise HTTPException(
             status_code=401,
             detail="Неверные учетные данные"
         )
+
+    # Определяем IP клиента
+    client_ip = request.client.host if request.client else "unknown"
+    current_time = time.monotonic()
+
+    # Проверяем количество неудачных попыток за последнюю минуту
+    with login_attempts_lock:
+        attempts = failed_login_attempts[client_ip]
+
+        while attempts and current_time - attempts[0] >= LOGIN_ATTEMPT_WINDOW:
+            attempts.popleft()
+
+        if len(attempts) >= MAX_LOGIN_ATTEMPTS:
+            raise HTTPException(
+                status_code=429,
+                detail="Слишком много неудачных попыток входа. Попробуйте позже."
+            )
+
+    user = authenticate_user(db, username, password)
+
+    if user is None:
+        with login_attempts_lock:
+            failed_login_attempts[client_ip].append(time.monotonic())
+
+        raise HTTPException(
+            status_code=401,
+            detail="Неверные учетные данные"
+        )
+
+    # При успешном входе сбрасываем счётчик
+    with login_attempts_lock:
+        failed_login_attempts[client_ip].clear()
 
     return {
         "access_token": create_access_token(user.id),
