@@ -10,6 +10,37 @@ app = FastAPI(
 )
 
 
+# Логирование каждого HTTP-запроса
+import logging
+import time
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(message)s"
+)
+
+logger = logging.getLogger(__name__)
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    start_time = time.perf_counter()
+
+    response = await call_next(request)
+
+    execution_time = (time.perf_counter() - start_time) * 1000
+
+    logger.info(
+        "%s %s %s %.2f ms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        execution_time
+    )
+
+    return response
+
+
 # Обработка ошибок валидации
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
