@@ -1,40 +1,22 @@
+# Склад
 
-# Warehouse API
-
-Тема №30: **Склад**. REST API для управления товарами на складе: создание, просмотр, изменение, удаление и поиск товаров по артикулу.
-
-| | |
-| --- | --- |
-| Главная сущность | Товар (Product) |
-| Связанная сущность (1:N) | Движение товара (приход/расход), планируется в следующих лабораторных |
-| Фишка | Фильтрация по артикулу, пагинация и валидация данных |
-| Стек | Python, FastAPI, Pydantic |
-
-## Как запустить
-
-Клонировать репозиторий:
-
-```bash
-git clone <ссылка-на-репозиторий>
-cd warehouse_api_knyazeva
-```
-
-Создать виртуальное окружение:
-
-```bash
-python -m venv venv
-```
-
-Активировать его в Windows:
-
-```cmd
-venv\Scripts\activate
-```
-
-Установить зависимости:
+## Запуск
 
 ```bash
 pip install -r requirements.txt
+```
+
+Создать файл `.env` на основе `.env.example`:
+
+```env
+DATABASE_URL=sqlite:///./warehouse.db
+```
+
+Выполнить миграции и заполнить базу:
+
+```bash
+alembic upgrade head
+python seed.py
 ```
 
 Запустить сервер:
@@ -43,74 +25,113 @@ pip install -r requirements.txt
 python -m uvicorn main:app --reload --port 8000
 ```
 
-Сервис работает по адресу `http://localhost:8000`.
-
-Интерактивная документация Swagger UI доступна по адресу `http://localhost:8000/docs`.
-
-Запросы для демонстрации работы API находятся в файле `requests.http`.
-
-## Модель товара
-
-| Поле | Тип | Описание |
-| --- | --- | --- |
-| id | integer | Уникальный идентификатор, назначается сервером |
-| name | string | Название товара, обязательное поле |
-| article | string | Артикул товара, обязательное поле |
-| quantity | integer | Количество товара, неотрицательное число |
+Сервис слушает [http://localhost:8000](http://localhost:8000).
 
 ## Эндпоинты
 
-| Метод | Путь | Что делает | Ответ |
-| --- | --- | --- | --- |
-| GET | `/health` | Проверка работоспособности сервиса | 200 |
-| POST | `/api/products` | Создать товар | 201; 400 |
-| GET | `/api/products` | Получить список товаров | 200 |
-| GET | `/api/products/{product_id}` | Получить товар по ID | 200; 404 |
-| PATCH | `/api/products/{product_id}` | Частично изменить товар | 200; 400; 404 |
-| DELETE | `/api/products/{product_id}` | Удалить товар | 204; 404 |
-
-## Дополнительные возможности
-
-- Проверка входных данных: название и артикул должны быть непустыми строками, количество — целым неотрицательным числом.
-- Единый формат ошибок: `{"error": "текст ошибки", "field": "название поля"}`.
-- Фильтрация товаров по артикулу: `GET /api/products?article=NB-001`.
-- Пагинация списка: параметры `limit` и `offset`.
-- Автоматическая документация OpenAPI и Swagger UI.
-- Логирование каждого HTTP-запроса: метод, путь, статус ответа и время выполнения.
-
-## Примеры запросов
-
-Создание товара:
-
-```http
-POST /api/products
-Content-Type: application/json
-
-{
-  "name": "Ноутбук Lenovo",
-  "article": "NB-001",
-  "quantity": 10
-}
-```
-
-Фильтрация:
-
-```http
-GET /api/products?article=NB-001
-```
-
-Пагинация:
-
-```http
-GET /api/products?limit=10&offset=0
-```
-
+| **Метод** | **Путь** | **Описание** |
+|---|---|---|
+| GET | /health | проверка работоспособности |
+| POST | /api/products | создать товар |
+| GET | /api/products | список товаров (limit, offset, article, q) |
+| GET | /api/products/{id} | получить товар |
+| PATCH | /api/products/{id} | обновить товар |
+| DELETE | /api/products/{id} | удалить товар |
+| POST | /api/products/{id}/movements | создать движение товара |
+| GET | /api/products/{id}/movements | список движений товара |
+| GET | /api/stats/products | статистика остатков |
 
 ## ER-диаграмма
 
-<!-- С лабы 2. Блок mermaid GitHub рисует сам. -->
+```mermaid
+erDiagram
+    products ||--o{ stock_movements : "имеет"
+    products {
+        int id PK
+        string name
+        string article
+        int quantity
+    }
+    stock_movements {
+        int id PK
+        int product_id FK
+        string movement_type
+        int quantity
+        datetime created_at
+    }
+```
 
+## Миграции и тестовые данные
 
-## Интерфейс
+Используется Alembic.
 
-<!-- С лабы 4: скриншот, например ![Интерфейс](docs/screenshot.png) -->
+```bash
+alembic upgrade head
+alembic current
+alembic history
+```
+
+Миграции:
+- `create_products_and_stock_movements` — создание таблиц и связей.
+- `add_index_to_product_article` — создание индекса по артикулу.
+
+Заполнение пустой базы тестовыми данными:
+
+```bash
+python seed.py
+```
+
+## Индекс и EXPLAIN
+
+На поле `products.article` создан индекс (`index=True` в модели `models.py`).
+
+Проверка использования индекса:
+
+```sql
+EXPLAIN QUERY PLAN
+SELECT * FROM products WHERE article = 'PERSIST-TEST';
+```
+
+Результат:
+
+```text
+SEARCH products USING INDEX ix_products_article (article=?)
+```
+
+## Поиск
+
+Поиск по названию товара выполняется в базе данных через параметр `q`:
+
+```http
+GET /api/products?q=Lenovo
+```
+
+Поиск регистронезависимый, в том числе для кириллицы.
+
+## Бизнес-правило
+
+Расход товара не может превышать его остаток.
+
+При попытке списать больше доступного количества сервер возвращает `409 Conflict`:
+
+```json
+{
+  "detail": "Недостаточно товара на складе"
+}
+```
+
+Проверка остатка и изменение данных выполняются в одной транзакции.
+
+## Статистика
+
+`GET /api/stats/products` возвращает количество товаров и суммарный и средний остаток, сгруппированные по категориям:
+- `less_than_10` — остаток меньше 10;
+- `10_or_more` — остаток не меньше 10.
+
+Расчёты выполняются запросом к базе данных с использованием `GROUP BY`, `COUNT`, `SUM` и `AVG`.
+
+## Защита данных
+
+Запросы к базе данных выполняются через SQLAlchemy ORM с параметризованными значениями. Пользовательский ввод сохраняется как обычный текст и не исполняется как SQL-код.
+
+Настройки подключения хранятся в `.env`. Файл `.env` не добавляется в репозиторий; для настройки проекта используется `.env.example`.
