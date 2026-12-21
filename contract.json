@@ -46,12 +46,34 @@
     "other": "NB-002"
   },
   "text_field": "name",
-  "child": {
+  "search": {
+    "param": "q",
+    "value": "Lenovo"
+  },
+   "child": {
     "resource": "movements",
     "create": {
       "movement_type": "in",
       "quantity": 5
     },
     "parent_field": "product_id"
-  }
+  },
+  "rule": {
+    "description": "Расход не может превышать остаток товара",
+    "parent": {
+      "name": "Тест правила склада",
+      "article": "RULE-409",
+      "quantity": 5
+    },
+    "violate": {
+      "path": "/api/products/{id}/movements",
+      "method": "POST",
+      "body": {
+        "movement_type": "out",
+        "quantity": 6
+      }
+    },
+    "expect_status": 409
+  },
+  "stats_path": "/api/stats/products"
 }

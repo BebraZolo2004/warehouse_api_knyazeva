@@ -4,6 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, StrictInt, StrictStr, Field, ConfigDict, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, text, case
 
 from database import SessionLocal
 from models import ProductDB, StockMovementDB
@@ -128,18 +129,29 @@ def health_check():
     return {"status": "ok"}
 
 
-# Получение списка товаров с фильтрацией и пагинацией
+# Получение списка товаров с фильтрацией, поиском и пагинацией
 @app.get("/api/products")
 def get_products(
     limit: int = Query(default=10, ge=1),
     offset: int = Query(default=0, ge=0),
     article: str = None,
+    q: str = None,
     db: Session = Depends(get_db)
 ):
     query = db.query(ProductDB)
 
+    # Фильтрация по артикулу
     if article is not None:
         query = query.filter(ProductDB.article == article)
+
+    # Поиск по названию без учёта регистра
+    if q is not None:
+        search_text = q.strip().casefold()
+
+        if search_text:
+            query = query.filter(
+                func.unicode_lower(ProductDB.name).contains(search_text)
+            )
 
     return query.order_by(ProductDB.id).offset(offset).limit(limit).all()
 
@@ -287,40 +299,51 @@ def create_movement(
     movement: StockMovementCreate,
     db: Session = Depends(get_db)
 ):
-    product = db.query(ProductDB).filter(
-        ProductDB.id == product_id
-    ).first()
+    try:
+        # Начинаем транзакцию с блокировкой записи SQLite
+        db.execute(text("BEGIN IMMEDIATE"))
 
-    if product is None:
-        raise HTTPException(status_code=404, detail="Товар не найден")
+        product = db.query(ProductDB).filter(
+            ProductDB.id == product_id
+        ).first()
 
-    if movement.movement_type == "out" and product.quantity < movement.quantity:
-        raise HTTPException(
-            status_code=409,
-            detail="Недостаточно товара на складе"
+        if product is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Товар не найден"
+            )
+
+        # Проверяем, достаточно ли товара для расхода
+        if movement.movement_type == "out" and product.quantity < movement.quantity:
+            raise HTTPException(
+                status_code=409,
+                detail="Недостаточно товара на складе"
+            )
+
+        # Обновляем остаток
+        if movement.movement_type == "in":
+            product.quantity += movement.quantity
+        else:
+            product.quantity -= movement.quantity
+
+        # Создаём запись о движении
+        new_movement = StockMovementDB(
+            product_id=product_id,
+            movement_type=movement.movement_type,
+            quantity=movement.quantity
         )
 
-    if movement.movement_type == "in":
-        product.quantity += movement.quantity
-    else:
-        product.quantity -= movement.quantity
+        db.add(new_movement)
 
-    new_movement = StockMovementDB(
-        product_id=product_id,
-        movement_type=movement.movement_type,
-        quantity=movement.quantity
-    )
-
-    db.add(new_movement)
-
-    try:
+        # Сохраняем остаток и движение одной транзакцией
         db.commit()
         db.refresh(new_movement)
+
+        return new_movement
+
     except Exception:
         db.rollback()
         raise
-
-    return new_movement
 
 
 # Получение списка движений товара
@@ -339,3 +362,32 @@ def get_movements(
     return db.query(StockMovementDB).filter(
         StockMovementDB.product_id == product_id
     ).order_by(StockMovementDB.id).all()
+
+
+# Статистика товаров по остаткам на складе
+@app.get("/api/stats/products")
+def get_product_stats(db: Session = Depends(get_db)):
+    # Разделяем товары на две группы:
+    # остаток меньше 10 и остаток 10 или больше
+    stock_status = case(
+        (ProductDB.quantity < 10, "less_than_10"),
+        else_="10_or_more"
+    ).label("stock_status")
+
+    # Агрегируем данные непосредственно в базе данных
+    stats = db.query(
+        stock_status,
+        func.count(ProductDB.id).label("product_count"),
+        func.sum(ProductDB.quantity).label("total_quantity"),
+        func.avg(ProductDB.quantity).label("average_quantity")
+    ).group_by(stock_status).all()
+
+    return [
+        {
+            "stock_status": row.stock_status,
+            "product_count": row.product_count,
+            "total_quantity": row.total_quantity,
+            "average_quantity": row.average_quantity
+        }
+        for row in stats
+    ]

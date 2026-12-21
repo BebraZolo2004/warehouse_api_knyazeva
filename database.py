@@ -36,6 +36,14 @@ if DATABASE_URL.startswith("sqlite"):
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
+        # Поддержка поиска без учёта регистра кириллицы
+        dbapi_connection.create_function(
+            "unicode_lower",
+            1,
+            lambda value: value.casefold() if value is not None else None,
+            deterministic=True
+        )
+
 
 # Создание фабрики сессий
 SessionLocal = sessionmaker(
