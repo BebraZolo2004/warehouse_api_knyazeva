@@ -1,10 +1,79 @@
+
 {
   "base_url": "http://localhost:8000",
-  "resource": "items",
+  "resource": "products",
   "id_field": "id",
   "missing_id": "999999",
   "list_key": null,
-  "create": { "title": "Первая запись" },
-  "update": { "title": "Изменённая запись" },
-  "required_field": "title"
+  "create": {
+    "name": "Ноутбук Lenovo",
+    "article": "NB-001",
+    "quantity": 10
+  },
+  "update": {
+    "quantity": 15
+  },
+  "required_field": "name",
+  "errors": [
+    {
+      "field": "name",
+      "body": {
+        "name": "",
+        "article": "NB-002",
+        "quantity": 5
+      }
+    },
+    {
+      "field": "article",
+      "body": {
+        "name": "Ноутбук",
+        "article": "",
+        "quantity": 5
+      }
+    },
+    {
+      "field": "quantity",
+      "body": {
+        "name": "Ноутбук",
+        "article": "NB-003",
+        "quantity": -1
+      }
+    }
+  ],
+  "filter": {
+    "param": "article",
+    "value": "NB-001",
+    "other": "NB-002"
+  },
+  "text_field": "name",
+  "search": {
+    "param": "q",
+    "value": "Lenovo"
+  },
+   "child": {
+    "resource": "movements",
+    "create": {
+      "movement_type": "in",
+      "quantity": 5
+    },
+    "parent_field": "product_id"
+  },
+  "rule": {
+    "description": "Расход не может превышать остаток товара",
+    "parent": {
+      "name": "Тест правила склада",
+      "article": "RULE-409",
+      "quantity": 5
+    },
+    "violate": {
+      "path": "/api/products/{id}/movements",
+      "method": "POST",
+      "body": {
+        "movement_type": "out",
+        "quantity": 6
+      }
+    },
+    "expect_status": 409
+  },
+  "stats_path": "/api/stats/products"
 }
