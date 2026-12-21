@@ -1,5 +1,6 @@
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 app = FastAPI(
@@ -58,3 +59,39 @@ def create_product(product: Product):
     next_id += 1
 
     return new_product
+
+
+# Изменение товара
+@app.patch("/api/products/{product_id}")
+def update_product(product_id: int, product: dict):
+    if product_id not in products:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+
+    allowed_fields = {"name", "article", "quantity"}
+
+    for field, value in product.items():
+        if field not in allowed_fields:
+            raise HTTPException(status_code=400, detail="Неизвестное поле")
+
+        if field in ("name", "article"):
+            if not isinstance(value, str) or not value.strip():
+                raise HTTPException(status_code=400, detail="Поле не может быть пустым")
+
+        if field == "quantity":
+            if type(value) is not int or value < 0:
+                raise HTTPException(status_code=400, detail="Количество должно быть неотрицательным целым числом")
+
+        products[product_id][field] = value
+
+    return products[product_id]
+
+
+# Удаление товара
+@app.delete("/api/products/{product_id}", status_code=204)
+def delete_product(product_id: int):
+    if product_id not in products:
+        raise HTTPException(status_code=404, detail="Товар не найден")
+
+    del products[product_id]
+
+    return Response(status_code=204)
