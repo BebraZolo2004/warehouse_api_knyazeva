@@ -7,8 +7,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func, text, case
 
 from database import SessionLocal
-from models import ProductDB, StockMovementDB
-
+from models import ProductDB, StockMovementDB, UserDB
+from auth import router as auth_router, get_current_user
 
 
 app = FastAPI(
@@ -16,6 +16,8 @@ app = FastAPI(
     description="API для управления товарами на складе",
     version="1.0.0"
 )
+
+app.include_router(auth_router)
 
 
 # Логирование каждого HTTP-запроса
@@ -37,6 +39,15 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# Проверка прав доступа к товару
+def check_product_access(product: ProductDB, current_user: UserDB):
+    if product.owner_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Нет доступа к этому товару"
+        )
 
 
 @app.middleware("http")
@@ -99,6 +110,7 @@ class Product(BaseModel):
     name: StrictStr = Field(min_length=1)
     article: StrictStr = Field(min_length=1)
     quantity: StrictInt = Field(ge=0)
+    owner_id: StrictInt | None = None
 
     @field_validator("name", "article")
     @classmethod
@@ -176,12 +188,14 @@ def get_product(
 @app.post("/api/products", status_code=201)
 def create_product(
     product: Product,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: UserDB = Depends(get_current_user)
 ):
     new_product = ProductDB(
         name=product.name,
         article=product.article,
-        quantity=product.quantity
+        quantity=product.quantity,
+        owner_id=current_user.id
     )
 
     db.add(new_product)
@@ -204,7 +218,8 @@ def create_product(
 def update_product(
     product_id: int,
     product: dict,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: UserDB = Depends(get_current_user)
 ):
     db_product = db.query(ProductDB).filter(
         ProductDB.id == product_id
@@ -212,6 +227,8 @@ def update_product(
 
     if db_product is None:
         raise HTTPException(status_code=404, detail="Товар не найден")
+
+    check_product_access(db_product, current_user)
 
     allowed_fields = {"name", "article", "quantity"}
 
@@ -277,7 +294,8 @@ def update_product(
 @app.delete("/api/products/{product_id}", status_code=204)
 def delete_product(
     product_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: UserDB = Depends(get_current_user)
 ):
     product = db.query(ProductDB).filter(
         ProductDB.id == product_id
@@ -285,6 +303,8 @@ def delete_product(
 
     if product is None:
         raise HTTPException(status_code=404, detail="Товар не найден")
+
+    check_product_access(product, current_user)
 
     db.delete(product)
     db.commit()
@@ -297,7 +317,8 @@ def delete_product(
 def create_movement(
     product_id: int,
     movement: StockMovementCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: UserDB = Depends(get_current_user)
 ):
     try:
         # Начинаем транзакцию с блокировкой записи SQLite
@@ -312,6 +333,9 @@ def create_movement(
                 status_code=404,
                 detail="Товар не найден"
             )
+
+        # Проверяем права доступа к товару
+        check_product_access(product, current_user)
 
         # Проверяем, достаточно ли товара для расхода
         if movement.movement_type == "out" and product.quantity < movement.quantity:
