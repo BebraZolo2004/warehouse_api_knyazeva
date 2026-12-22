@@ -1,13 +1,14 @@
 
 {
   "base_url": "http://localhost:8000",
+  "frontend_url": "http://localhost:8000",
   "resource": "products",
   "id_field": "id",
   "missing_id": "999999",
   "list_key": null,
   "create": {
     "name": "Ноутбук Lenovo",
-    "article": "NB-001",
+    "article": "BCHECK-CREATE-001",
     "quantity": 10
   },
   "update": {

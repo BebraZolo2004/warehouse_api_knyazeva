@@ -50,8 +50,7 @@ class ProductDB(Base):
     article: Mapped[str] = mapped_column(
         String(100),
         nullable=False,
-        index=True,
-        unique=True
+        index=True
     )
 
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
