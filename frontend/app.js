@@ -1,3 +1,4 @@
+
 const productsList = document.getElementById("products-list");
 const refreshButton = document.getElementById("refresh-button");
 
@@ -14,9 +15,19 @@ const editProductForm = document.getElementById("edit-product-form");
 const editMessage = document.getElementById("edit-message");
 const cancelEditButton = document.getElementById("cancel-edit-button");
 
+const productDetailsPanel = document.getElementById("product-details-panel");
+const productDetails = document.getElementById("product-details");
+const movementsList = document.getElementById("movements-list");
+const closeDetailsButton = document.getElementById("close-details-button");
+
+const movementFormPanel = document.getElementById("movement-form-panel");
+const movementForm = document.getElementById("movement-form");
+const movementMessage = document.getElementById("movement-message");
+
 let accessToken = null;
 let currentUser = null;
 let editingProductId = null;
+let selectedProductId = null;
 
 function showAuthStatus(message, isError = false) {
     authStatus.textContent = message;
@@ -33,6 +44,11 @@ function showEditMessage(message, isError = false) {
     editMessage.className = isError ? "error-message" : "";
 }
 
+function showMovementMessage(message, isError = false) {
+    movementMessage.textContent = message;
+    movementMessage.className = isError ? "error-message" : "";
+}
+
 async function getErrorMessage(response) {
     try {
         const data = await response.json();
@@ -42,6 +58,14 @@ async function getErrorMessage(response) {
     }
 }
 
+function canModifyProduct(product) {
+    return currentUser && (
+        currentUser.role === "admin" ||
+        product.owner_id === currentUser.id
+    );
+}
+
+// Авторизация
 async function login(event) {
     event.preventDefault();
 
@@ -95,22 +119,28 @@ async function login(event) {
     }
 }
 
+// Выход
 function logout() {
     accessToken = null;
     currentUser = null;
     editingProductId = null;
+    selectedProductId = null;
 
     loginForm.reset();
     loginForm.hidden = false;
     logoutButton.hidden = true;
+
     createProductPanel.hidden = true;
     editProductPanel.hidden = true;
+    productDetailsPanel.hidden = true;
 
     createProductForm.reset();
     editProductForm.reset();
+    movementForm.reset();
 
     showCreateMessage("");
     showEditMessage("");
+    showMovementMessage("");
     showAuthStatus("Вы не авторизованы.");
 
     loadProducts();
@@ -227,6 +257,10 @@ async function deleteProduct(productId) {
             closeEditForm();
         }
 
+        if (selectedProductId === productId) {
+            closeProductDetails();
+        }
+
         await loadProducts();
     } catch (error) {
         const errorMessage = document.createElement("p");
@@ -237,6 +271,7 @@ async function deleteProduct(productId) {
     }
 }
 
+// Загрузка списка товаров
 async function loadProducts() {
     productsList.replaceChildren();
 
@@ -277,12 +312,17 @@ async function loadProducts() {
 
             card.append(title, article, quantity);
 
-            const canModify = currentUser && (
-                currentUser.role === "admin" ||
-                product.owner_id === currentUser.id
-            );
+            const detailsButton = document.createElement("button");
+            detailsButton.type = "button";
+            detailsButton.textContent = "Подробнее";
 
-            if (canModify) {
+            detailsButton.addEventListener("click", () => {
+                openProductDetails(product.id);
+            });
+
+            card.append(detailsButton);
+
+            if (canModifyProduct(product)) {
                 const editButton = document.createElement("button");
                 editButton.type = "button";
                 editButton.textContent = "Редактировать";
@@ -317,11 +357,170 @@ async function loadProducts() {
     }
 }
 
+// Открытие страницы товара
+async function openProductDetails(productId) {
+    selectedProductId = productId;
+
+    productDetailsPanel.hidden = false;
+    productDetails.replaceChildren();
+
+    const loading = document.createElement("p");
+    loading.textContent = "Загрузка товара...";
+    productDetails.append(loading);
+
+    movementsList.textContent = "Загрузка истории...";
+    showMovementMessage("");
+
+    productDetailsPanel.scrollIntoView({ behavior: "smooth" });
+
+    try {
+        const response = await fetch(`/api/products/${productId}`);
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        const product = await response.json();
+
+        productDetails.replaceChildren();
+
+        const name = document.createElement("h3");
+        name.textContent = product.name;
+
+        const article = document.createElement("p");
+        article.textContent = `Артикул: ${product.article}`;
+
+        const quantity = document.createElement("p");
+        quantity.textContent = `Количество на складе: ${product.quantity}`;
+
+        productDetails.append(name, article, quantity);
+
+        movementFormPanel.hidden = !canModifyProduct(product);
+
+        await loadMovements(productId);
+    } catch (error) {
+        productDetails.textContent = error.message;
+        movementsList.replaceChildren();
+    }
+}
+
+// Загрузка истории движений
+async function loadMovements(productId) {
+    movementsList.replaceChildren();
+
+    try {
+        const response = await fetch(
+            `/api/products/${productId}/movements`
+        );
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        const movements = await response.json();
+
+        if (movements.length === 0) {
+            const emptyMessage = document.createElement("p");
+            emptyMessage.textContent = "Движений пока нет.";
+            movementsList.append(emptyMessage);
+            return;
+        }
+
+        for (const movement of movements) {
+            const item = document.createElement("div");
+            item.className = "movement-item";
+
+            const type = document.createElement("p");
+            type.textContent = movement.movement_type === "in"
+                ? "Поступление"
+                : "Списание";
+
+            const quantity = document.createElement("p");
+            quantity.textContent = `Количество: ${movement.quantity}`;
+
+            const date = document.createElement("p");
+            const parsedDate = new Date(movement.created_at);
+            const formattedDate = Number.isNaN(parsedDate.getTime())
+                ? movement.created_at
+                : parsedDate.toLocaleString("ru-RU");
+
+            date.textContent = `Дата: ${formattedDate}`;
+
+            item.append(type, quantity, date);
+            movementsList.append(item);
+        }
+    } catch (error) {
+        const errorMessage = document.createElement("p");
+        errorMessage.className = "error-message";
+        errorMessage.textContent = error.message;
+        movementsList.append(errorMessage);
+    }
+}
+
+// Добавление движения товара
+async function createMovement(event) {
+    event.preventDefault();
+
+    if (selectedProductId === null) {
+        return;
+    }
+
+    const productId = selectedProductId;
+
+    const movement = {
+        movement_type: document.getElementById("movement-type").value,
+        quantity: Number(document.getElementById("movement-quantity").value)
+    };
+
+    try {
+        const response = await fetch(
+            `/api/products/${productId}/movements`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${accessToken}`
+                },
+                body: JSON.stringify(movement)
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        movementForm.reset();
+
+        await openProductDetails(productId);
+        await loadProducts();
+
+        showMovementMessage("Движение успешно добавлено.");
+    } catch (error) {
+        showMovementMessage(error.message, true);
+    }
+}
+
+// Закрытие страницы товара
+function closeProductDetails() {
+    selectedProductId = null;
+    productDetailsPanel.hidden = true;
+    movementFormPanel.hidden = true;
+    movementForm.reset();
+    showMovementMessage("");
+}
+
+// Обработчики событий
 loginForm.addEventListener("submit", login);
 logoutButton.addEventListener("click", logout);
+
 createProductForm.addEventListener("submit", createProduct);
 editProductForm.addEventListener("submit", editProduct);
 cancelEditButton.addEventListener("click", closeEditForm);
+
+movementForm.addEventListener("submit", createMovement);
+closeDetailsButton.addEventListener("click", closeProductDetails);
+
 refreshButton.addEventListener("click", loadProducts);
 
+// Первоначальная загрузка товаров
 loadProducts();

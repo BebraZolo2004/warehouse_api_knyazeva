@@ -93,6 +93,49 @@
             <div id="edit-message" aria-live="polite"></div>
         </section>
 
+        <section class="panel" id="product-details-panel" hidden>
+            <div class="section-heading">
+                <h2>Информация о товаре</h2>
+                <button type="button" id="close-details-button">Закрыть</button>
+            </div>
+
+            <div id="product-details"></div>
+
+            <h3>История движений</h3>
+            <div id="movements-list">
+                <p>Загрузка истории...</p>
+            </div>
+
+            <section id="movement-form-panel" hidden>
+                <h3>Добавить движение</h3>
+
+                <form id="movement-form">
+                    <div class="form-group">
+                        <label for="movement-type">Тип операции</label>
+                        <select id="movement-type" required>
+                            <option value="in">Поступление</option>
+                            <option value="out">Списание</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="movement-quantity">Количество</label>
+                        <input
+                            type="number"
+                            id="movement-quantity"
+                            min="1"
+                            step="1"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit">Добавить движение</button>
+                </form>
+
+                <div id="movement-message" aria-live="polite"></div>
+            </section>
+        </section>
+
         <section class="panel">
             <div class="section-heading">
                 <h2>Список товаров</h2>
