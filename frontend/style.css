@@ -117,3 +117,31 @@ button:hover {
         flex-direction: column;
     }
 }
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.form-group input {
+    width: 100%;
+    max-width: 350px;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+#auth-status {
+    margin-top: 16px;
+}
+
+#logout-button {
+    margin-top: 12px;
+}
+
+[hidden] {
+    display: none !important;
+}

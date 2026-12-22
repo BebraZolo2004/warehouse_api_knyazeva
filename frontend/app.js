@@ -1,6 +1,74 @@
 const productsList = document.getElementById("products-list");
 const refreshButton = document.getElementById("refresh-button");
 
+const loginForm = document.getElementById("login-form");
+const authStatus = document.getElementById("auth-status");
+const logoutButton = document.getElementById("logout-button");
+
+let accessToken = null;
+
+function showAuthStatus(message, isError = false) {
+    authStatus.textContent = message;
+    authStatus.className = isError ? "error-message" : "";
+}
+
+async function login(event) {
+    event.preventDefault();
+
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    try {
+        const response = await fetch("/auth/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ username, password })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.detail || `Ошибка входа: ${response.status}`);
+        }
+
+        accessToken = data.access_token;
+
+        const userResponse = await fetch("/auth/me", {
+            headers: {
+                "Authorization": `Bearer ${accessToken}`
+            }
+        });
+
+        const user = await userResponse.json();
+
+        if (!userResponse.ok) {
+            throw new Error(user.detail || "Не удалось получить данные пользователя");
+        }
+
+        showAuthStatus(
+            `Вы вошли как ${user.username} (${user.role}).`
+        );
+
+        loginForm.hidden = true;
+        logoutButton.hidden = false;
+    } catch (error) {
+        accessToken = null;
+        showAuthStatus(error.message, true);
+    }
+}
+
+function logout() {
+    accessToken = null;
+
+    loginForm.reset();
+    loginForm.hidden = false;
+    logoutButton.hidden = true;
+
+    showAuthStatus("Вы не авторизованы.");
+}
+
 async function loadProducts() {
     productsList.replaceChildren();
 
@@ -53,6 +121,8 @@ async function loadProducts() {
     }
 }
 
+loginForm.addEventListener("submit", login);
+logoutButton.addEventListener("click", logout);
 refreshButton.addEventListener("click", loadProducts);
 
 loadProducts();
