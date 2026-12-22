@@ -63,6 +63,13 @@ def publish_event(
         "article": article
     })
 
+    # Отправляем событие в Redis Pub/Sub
+    try:
+        redis_client.publish("warehouse:events", event_data)
+    except redis.RedisError as error:
+        print(f"Ошибка публикации события Redis: {error}", flush=True)
+
+    # Отправляем событие SSE-подписчикам
     with event_subscribers_lock:
         subscribers = list(event_subscribers)
 

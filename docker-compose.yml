@@ -32,6 +32,15 @@ services:
       timeout: 3s
       retries: 5
 
+  notifier:
+    build: ./notifier
+    container_name: warehouse_notifier
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     container_name: warehouse_redis
