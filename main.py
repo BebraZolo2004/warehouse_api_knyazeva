@@ -19,6 +19,23 @@ import threading
 
 import os
 import httpx
+import redis
+
+
+redis_client = redis.Redis.from_url(
+    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+    decode_responses=True
+)
+
+STATS_CACHE_KEY = "warehouse:stats:products"
+STATS_CACHE_TTL = 60
+
+
+def invalidate_stats_cache():
+    try:
+        redis_client.delete(STATS_CACHE_KEY)
+    except redis.RedisError:
+        pass
 
 
 app = FastAPI(
@@ -282,6 +299,7 @@ def create_product(
     try:
         db.commit()
         db.refresh(new_product)
+        invalidate_stats_cache()
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -366,6 +384,7 @@ def update_product(
     try:
         db.commit()
         db.refresh(db_product)
+        invalidate_stats_cache()
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -396,6 +415,7 @@ def delete_product(
 
     db.delete(product)
     db.commit()
+    invalidate_stats_cache()
 
     publish_event("product_deleted", product_id)
 
@@ -445,6 +465,7 @@ def create_movement(
         db.add(new_movement)
         db.commit()
         db.refresh(new_movement)
+        invalidate_stats_cache()
 
         report_url = os.getenv(
             "REPORTS_SERVICE_URL",
@@ -498,15 +519,27 @@ def get_movements(
 
 # Статистика товаров по остаткам на складе
 @app.get("/api/stats/products")
-def get_product_stats(db: Session = Depends(get_db)):
-    # Разделяем товары на две группы:
-    # остаток меньше 10 и остаток 10 или больше
+def get_product_stats(
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    # Проверяем наличие статистики в Redis
+    try:
+        cached_stats = redis_client.get(STATS_CACHE_KEY)
+
+        if cached_stats is not None:
+            response.headers["X-Cache"] = "HIT"
+            return json.loads(cached_stats)
+
+    except (redis.RedisError, json.JSONDecodeError):
+        pass
+
+    # Если кеша нет, получаем данные из базы
     stock_status = case(
         (ProductDB.quantity < 10, "less_than_10"),
         else_="10_or_more"
     ).label("stock_status")
 
-    # Агрегируем данные непосредственно в базе данных
     stats = db.query(
         stock_status,
         func.count(ProductDB.id).label("product_count"),
@@ -514,7 +547,7 @@ def get_product_stats(db: Session = Depends(get_db)):
         func.avg(ProductDB.quantity).label("average_quantity")
     ).group_by(stock_status).all()
 
-    return [
+    result = [
         {
             "stock_status": row.stock_status,
             "product_count": row.product_count,
@@ -523,6 +556,19 @@ def get_product_stats(db: Session = Depends(get_db)):
         }
         for row in stats
     ]
+
+    # Сохраняем результат в Redis на 60 секунд
+    try:
+        redis_client.setex(
+            STATS_CACHE_KEY,
+            STATS_CACHE_TTL,
+            json.dumps(result)
+        )
+    except redis.RedisError:
+        pass
+
+    response.headers["X-Cache"] = "MISS"
+    return result
 
 
 setup_frontend(app)
