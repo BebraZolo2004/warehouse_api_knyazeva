@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Склад — управление товарами</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <h1>Склад</h1>
+            <p>Система управления товарами</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="panel">
+            <div class="section-heading">
+                <h2>Список товаров</h2>
+                <button id="refresh-button" type="button">Обновить</button>
+            </div>
+
+            <div id="products-list" class="products-list">
+                <p>Загрузка товаров...</p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>Система управления складом</p>
+        </div>
+    </footer>
+</body>
+</html>

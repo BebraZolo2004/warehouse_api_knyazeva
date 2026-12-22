@@ -9,6 +9,7 @@ from sqlalchemy import func, text, case
 from database import SessionLocal
 from models import ProductDB, StockMovementDB, UserDB
 from auth import router as auth_router, get_current_user
+from frontend_setup import setup_frontend
 
 
 app = FastAPI(
@@ -415,3 +416,6 @@ def get_product_stats(db: Session = Depends(get_db)):
         }
         for row in stats
     ]
+
+
+setup_frontend(app)
