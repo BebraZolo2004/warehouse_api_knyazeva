@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+python-dotenv
+alembic
+argon2-cffi
+PyJWT
+httpx
+redis
