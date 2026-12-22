@@ -1,0 +1,176 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-family: Arial, sans-serif;
+    color: #263445;
+    background: #f1f4f8;
+}
+
+.container {
+    width: min(900px, calc(100% - 32px));
+    margin: 0 auto;
+}
+
+.header {
+    padding: 24px 0;
+    color: white;
+    background: #243b55;
+}
+
+.header h1 {
+    margin: 0 0 6px;
+}
+
+.header p {
+    margin: 0;
+    color: #d5dfeb;
+}
+
+main {
+    flex: 1;
+    padding-top: 24px;
+    padding-bottom: 32px;
+}
+
+.panel {
+    margin-bottom: 20px;
+    padding: 24px;
+    border-radius: 10px;
+    background: white;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 6%);
+}
+
+.panel h2 {
+    margin-top: 0;
+}
+
+.section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+button {
+    width: fit-content;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 6px;
+    color: white;
+    background: #2867a8;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #1d5087;
+}
+
+.product-card {
+    padding: 16px 0;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+.product-card:last-child {
+    border-bottom: 0;
+}
+
+.product-card h3 {
+    margin: 0 0 8px;
+    overflow-wrap: anywhere;
+}
+
+.product-card p {
+    margin: 4px 0;
+    color: #586779;
+    overflow-wrap: anywhere;
+}
+
+.error-message {
+    color: #b4232d;
+}
+
+.footer {
+    padding: 16px 0;
+    color: #d5dfeb;
+    background: #243b55;
+    text-align: center;
+}
+
+.footer p {
+    margin: 0;
+}
+
+@media (max-width: 600px) {
+    .panel {
+        padding: 18px;
+    }
+
+    .section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.form-group input {
+    width: 100%;
+    max-width: 350px;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+#auth-status {
+    margin-top: 16px;
+}
+
+#logout-button {
+    margin-top: 12px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.form-group input {
+    width: 100%;
+    max-width: 350px;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+#create-message {
+    margin-top: 16px;
+}
+
+.product-card button {
+    margin-top: 10px;
+    background: #b4232d;
+}
+
+.product-card button:hover {
+    background: #8f1c24;
+}

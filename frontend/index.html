@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Склад — управление товарами</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <h1>Склад</h1>
+            <p>Система управления товарами</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="panel">
+            <h2>Авторизация</h2>
+
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="username">Логин</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+
+                <button type="submit">Войти</button>
+            </form>
+
+            <div id="auth-status" aria-live="polite">
+                Вы не авторизованы.
+            </div>
+
+            <button id="logout-button" type="button" hidden>
+                Выйти
+            </button>
+        </section>
+
+        <section class="panel" id="create-product-panel" hidden>
+            <h2>Добавить товар</h2>
+
+            <form id="create-product-form">
+                <div class="form-group">
+                    <label for="product-name">Название</label>
+                    <input type="text" id="product-name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="product-article">Артикул</label>
+                    <input type="text" id="product-article" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="product-quantity">Количество</label>
+                    <input type="number" id="product-quantity" min="0" step="1" required>
+                </div>
+
+                <button type="submit">Добавить товар</button>
+            </form>
+
+            <div id="create-message" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" id="edit-product-panel" hidden>
+            <h2>Редактирование товара</h2>
+
+            <form id="edit-product-form">
+                <div class="form-group">
+                    <label for="edit-product-name">Название</label>
+                    <input type="text" id="edit-product-name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit-product-article">Артикул</label>
+                    <input type="text" id="edit-product-article" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit-product-quantity">Количество</label>
+                    <input type="number" id="edit-product-quantity" min="0" step="1" required>
+                </div>
+
+                <button type="submit">Сохранить изменения</button>
+                <button type="button" id="cancel-edit-button">Отмена</button>
+            </form>
+
+            <div id="edit-message" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" id="product-details-panel" hidden>
+            <div class="section-heading">
+                <h2>Информация о товаре</h2>
+                <button type="button" id="close-details-button">Закрыть</button>
+            </div>
+
+            <div id="product-details"></div>
+
+            <h3>История движений</h3>
+            <div id="movements-list">
+                <p>Загрузка истории...</p>
+            </div>
+
+            <section id="movement-form-panel" hidden>
+                <h3>Добавить движение</h3>
+
+                <form id="movement-form">
+                    <div class="form-group">
+                        <label for="movement-type">Тип операции</label>
+                        <select id="movement-type" required>
+                            <option value="in">Поступление</option>
+                            <option value="out">Списание</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="movement-quantity">Количество</label>
+                        <input
+                            type="number"
+                            id="movement-quantity"
+                            min="1"
+                            step="1"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit">Добавить движение</button>
+                </form>
+
+                <div id="movement-message" aria-live="polite"></div>
+            </section>
+        </section>
+
+        <section class="panel">
+            <div class="section-heading">
+                <h2>Список товаров</h2>
+                <button id="refresh-button" type="button">Обновить</button>
+            </div>
+
+            <div id="products-list" class="products-list">
+                <p>Загрузка товаров...</p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>Система управления складом</p>
+        </div>
+    </footer>
+</body>
+</html>
