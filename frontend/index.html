@@ -67,6 +67,32 @@
             <div id="create-message" aria-live="polite"></div>
         </section>
 
+        <section class="panel" id="edit-product-panel" hidden>
+            <h2>Редактирование товара</h2>
+
+            <form id="edit-product-form">
+                <div class="form-group">
+                    <label for="edit-product-name">Название</label>
+                    <input type="text" id="edit-product-name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit-product-article">Артикул</label>
+                    <input type="text" id="edit-product-article" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit-product-quantity">Количество</label>
+                    <input type="number" id="edit-product-quantity" min="0" step="1" required>
+                </div>
+
+                <button type="submit">Сохранить изменения</button>
+                <button type="button" id="cancel-edit-button">Отмена</button>
+            </form>
+
+            <div id="edit-message" aria-live="polite"></div>
+        </section>
+
         <section class="panel">
             <div class="section-heading">
                 <h2>Список товаров</h2>
