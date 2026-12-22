@@ -50,31 +50,47 @@ event_subscribers = set()
 event_subscribers_lock = threading.Lock()
 
 
+
 def publish_event(
     event_type: str,
     product_id: int,
     name: str = None,
-    article: str = None
+    article: str = None,
+    tag: str = None
 ):
-    event_data = json.dumps({
+    event_data = {
         "type": event_type,
         "product_id": product_id,
         "name": name,
-        "article": article
-    })
+        "article": article,
+        "tag": tag
+    }
 
-    # Отправляем событие в Redis Pub/Sub
+    # Надёжная очередь Redis Streams
     try:
-        redis_client.publish("warehouse:events", event_data)
+        redis_client.xadd(
+            "warehouse:events:stream",
+            {"data": json.dumps(event_data)}
+        )
+    except redis.RedisError as error:
+        print(f"Ошибка записи события Redis Stream: {error}", flush=True)
+
+    # Существующий Pub/Sub
+    try:
+        redis_client.publish(
+            "warehouse:events",
+            json.dumps(event_data)
+        )
     except redis.RedisError as error:
         print(f"Ошибка публикации события Redis: {error}", flush=True)
 
-    # Отправляем событие SSE-подписчикам
+    # Существующие SSE-подписчики
     with event_subscribers_lock:
         subscribers = list(event_subscribers)
 
     for subscriber in subscribers:
-        subscriber.put(event_data)
+        subscriber.put(json.dumps(event_data))
+
 
 
 @app.get("/api/events")
@@ -229,6 +245,7 @@ class StockMovementCreate(BaseModel):
 
     movement_type: StrictStr
     quantity: StrictInt = Field(gt=0)
+    tag: StrictStr | None = None
 
     @field_validator("movement_type")
     @classmethod
@@ -497,7 +514,11 @@ def create_movement(
                 detail="Сервис отчётов временно недоступен"
             )
 
-        publish_event("movement_created", product_id)
+        publish_event(
+            "movement_created",
+            product_id,
+            tag=movement.tag
+        )
 
         return new_movement
 

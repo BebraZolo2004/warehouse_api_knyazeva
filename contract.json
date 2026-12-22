@@ -6,6 +6,7 @@
   "id_field": "id",
   "missing_id": "999999",
   "list_key": null,
+  "compose_service": "backend",
   "create": {
     "name": "Ноутбук Lenovo",
     "article": "BCHECK-CREATE-001",
@@ -51,7 +52,7 @@
     "param": "q",
     "value": "Lenovo"
   },
-   "child": {
+  "child": {
     "resource": "movements",
     "create": {
       "movement_type": "in",
@@ -77,6 +78,36 @@
     "expect_status": 409
   },
   "stats_path": "/api/stats/products",
+  "second_service": {
+    "name": "reports",
+    "trigger": {
+      "path": "/api/products/{id}/movements",
+      "method": "POST",
+      "body": {
+        "movement_type": "in",
+        "quantity": 1
+      }
+    },
+    "expect_when_down": [
+      503
+    ]
+  },
+  "cache": {
+    "path": "/api/stats/products",
+    "header": "X-Cache"
+  },
+  "broker": {
+    "consumer": "notifier",
+    "trigger": {
+      "path": "/api/products/{id}/movements",
+      "method": "POST",
+      "body": {
+        "movement_type": "in",
+        "quantity": 1,
+        "tag": "{tag}"
+      }
+    }
+  },
   "auth": {
     "scheme": "basic",
     "register_path": "/auth/register",
