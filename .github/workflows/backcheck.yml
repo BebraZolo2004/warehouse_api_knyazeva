@@ -1,3 +1,4 @@
+
 name: backcheck
 
 on:
@@ -6,4 +7,27 @@ on:
 
 jobs:
   backcheck:
-    uses: bozhedom/backcheck/.github/workflows/lab5.yml@v1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backcheck
+        run: pip install "git+https://github.com/bozhedom/backcheck@v1"
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Run backcheck
+        run: backcheck --lab 5 --all --ci
+
+      - name: Show Docker logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200
