@@ -145,3 +145,32 @@ button:hover {
 [hidden] {
     display: none !important;
 }
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.form-group input {
+    width: 100%;
+    max-width: 350px;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+#create-message {
+    margin-top: 16px;
+}
+
+.product-card button {
+    margin-top: 10px;
+    background: #b4232d;
+}
+
+.product-card button:hover {
+    background: #8f1c24;
+}

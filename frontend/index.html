@@ -22,22 +22,12 @@
             <form id="login-form">
                 <div class="form-group">
                     <label for="username">Логин</label>
-                    <input
-                        type="text"
-                        id="username"
-                        name="username"
-                        required
-                    >
+                    <input type="text" id="username" name="username" required>
                 </div>
 
                 <div class="form-group">
                     <label for="password">Пароль</label>
-                    <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        required
-                    >
+                    <input type="password" id="password" name="password" required>
                 </div>
 
                 <button type="submit">Войти</button>
@@ -50,6 +40,31 @@
             <button id="logout-button" type="button" hidden>
                 Выйти
             </button>
+        </section>
+
+        <section class="panel" id="create-product-panel" hidden>
+            <h2>Добавить товар</h2>
+
+            <form id="create-product-form">
+                <div class="form-group">
+                    <label for="product-name">Название</label>
+                    <input type="text" id="product-name" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="product-article">Артикул</label>
+                    <input type="text" id="product-article" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="product-quantity">Количество</label>
+                    <input type="number" id="product-quantity" min="0" step="1" required>
+                </div>
+
+                <button type="submit">Добавить товар</button>
+            </form>
+
+            <div id="create-message" aria-live="polite"></div>
         </section>
 
         <section class="panel">

@@ -1,3 +1,4 @@
+
 const productsList = document.getElementById("products-list");
 const refreshButton = document.getElementById("refresh-button");
 
@@ -5,11 +6,30 @@ const loginForm = document.getElementById("login-form");
 const authStatus = document.getElementById("auth-status");
 const logoutButton = document.getElementById("logout-button");
 
+const createProductPanel = document.getElementById("create-product-panel");
+const createProductForm = document.getElementById("create-product-form");
+const createMessage = document.getElementById("create-message");
+
 let accessToken = null;
+let currentUser = null;
 
 function showAuthStatus(message, isError = false) {
     authStatus.textContent = message;
     authStatus.className = isError ? "error-message" : "";
+}
+
+function showCreateMessage(message, isError = false) {
+    createMessage.textContent = message;
+    createMessage.className = isError ? "error-message" : "";
+}
+
+async function getErrorMessage(response) {
+    try {
+        const data = await response.json();
+        return data.detail || data.error || `Ошибка: ${response.status}`;
+    } catch {
+        return `Ошибка: ${response.status}`;
+    }
 }
 
 async function login(event) {
@@ -47,26 +67,99 @@ async function login(event) {
             throw new Error(user.detail || "Не удалось получить данные пользователя");
         }
 
+        currentUser = user;
+
         showAuthStatus(
             `Вы вошли как ${user.username} (${user.role}).`
         );
 
         loginForm.hidden = true;
         logoutButton.hidden = false;
+        createProductPanel.hidden = false;
+
+        await loadProducts();
     } catch (error) {
         accessToken = null;
+        currentUser = null;
         showAuthStatus(error.message, true);
     }
 }
 
 function logout() {
     accessToken = null;
+    currentUser = null;
 
     loginForm.reset();
     loginForm.hidden = false;
     logoutButton.hidden = true;
+    createProductPanel.hidden = true;
 
+    createProductForm.reset();
+    showCreateMessage("");
     showAuthStatus("Вы не авторизованы.");
+
+    loadProducts();
+}
+
+// Создание товара
+async function createProduct(event) {
+    event.preventDefault();
+
+    const product = {
+        name: document.getElementById("product-name").value,
+        article: document.getElementById("product-article").value,
+        quantity: Number(document.getElementById("product-quantity").value)
+    };
+
+    try {
+        const response = await fetch("/api/products", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${accessToken}`
+            },
+            body: JSON.stringify(product)
+        });
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        createProductForm.reset();
+        showCreateMessage("Товар успешно добавлен.");
+
+        await loadProducts();
+    } catch (error) {
+        showCreateMessage(error.message, true);
+    }
+}
+
+// Удаление товара
+async function deleteProduct(productId) {
+    if (!confirm("Вы действительно хотите удалить этот товар?")) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/products/${productId}`, {
+            method: "DELETE",
+            headers: {
+                "Authorization": `Bearer ${accessToken}`
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(await getErrorMessage(response));
+        }
+
+        await loadProducts();
+    } catch (error) {
+        const errorMessage = document.createElement("p");
+        errorMessage.className = "error-message";
+        errorMessage.textContent = error.message;
+
+        productsList.prepend(errorMessage);
+    }
 }
 
 async function loadProducts() {
@@ -80,7 +173,7 @@ async function loadProducts() {
         const response = await fetch("/api/products?limit=100");
 
         if (!response.ok) {
-            throw new Error(`Ошибка загрузки: ${response.status}`);
+            throw new Error(await getErrorMessage(response));
         }
 
         const products = await response.json();
@@ -108,6 +201,24 @@ async function loadProducts() {
             quantity.textContent = `Количество: ${product.quantity}`;
 
             card.append(title, article, quantity);
+
+            const canDelete = currentUser && (
+                currentUser.role === "admin" ||
+                product.owner_id === currentUser.id
+            );
+
+            if (canDelete) {
+                const deleteButton = document.createElement("button");
+                deleteButton.type = "button";
+                deleteButton.textContent = "Удалить";
+
+                deleteButton.addEventListener("click", () => {
+                    deleteProduct(product.id);
+                });
+
+                card.append(deleteButton);
+            }
+
             productsList.append(card);
         }
     } catch (error) {
@@ -123,6 +234,7 @@ async function loadProducts() {
 
 loginForm.addEventListener("submit", login);
 logoutButton.addEventListener("click", logout);
+createProductForm.addEventListener("submit", createProduct);
 refreshButton.addEventListener("click", loadProducts);
 
 loadProducts();
