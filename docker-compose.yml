@@ -1,0 +1,47 @@
+services:
+  backend:
+    build: .
+    container_name: warehouse_backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/warehouse.db
+      REPORTS_SERVICE_URL: http://reports:8001
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - warehouse_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: sh -c "python init_db.py && uvicorn main:app --host 0.0.0.0 --port 8000"
+
+  reports:
+    build: ./reports
+    container_name: warehouse_reports
+    expose:
+      - "8001"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: warehouse_redis
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  warehouse_data:

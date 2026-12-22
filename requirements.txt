@@ -5,3 +5,5 @@ python-dotenv
 alembic
 argon2-cffi
 PyJWT
+httpx
+redis

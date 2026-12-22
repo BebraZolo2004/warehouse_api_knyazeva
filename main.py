@@ -17,6 +17,10 @@ import queue
 import threading
 
 
+import os
+import httpx
+
+
 app = FastAPI(
     title="Warehouse API",
     description="API для управления товарами на складе",
@@ -407,7 +411,6 @@ def create_movement(
     current_user: UserDB = Depends(get_current_user)
 ):
     try:
-        # Начинаем транзакцию с блокировкой записи SQLite
         db.execute(text("BEGIN IMMEDIATE"))
 
         product = db.query(ProductDB).filter(
@@ -420,23 +423,19 @@ def create_movement(
                 detail="Товар не найден"
             )
 
-        # Проверяем права доступа к товару
         check_product_access(product, current_user)
 
-        # Проверяем, достаточно ли товара для расхода
         if movement.movement_type == "out" and product.quantity < movement.quantity:
             raise HTTPException(
                 status_code=409,
                 detail="Недостаточно товара на складе"
             )
 
-        # Обновляем остаток
         if movement.movement_type == "in":
             product.quantity += movement.quantity
         else:
             product.quantity -= movement.quantity
 
-        # Создаём запись о движении
         new_movement = StockMovementDB(
             product_id=product_id,
             movement_type=movement.movement_type,
@@ -444,10 +443,31 @@ def create_movement(
         )
 
         db.add(new_movement)
-
-        # Сохраняем остаток и движение одной транзакцией
         db.commit()
         db.refresh(new_movement)
+
+        report_url = os.getenv(
+            "REPORTS_SERVICE_URL",
+            "http://reports:8001"
+        )
+
+        try:
+            httpx.post(
+                f"{report_url}/reports/movements",
+                json={
+                    "product_id": product_id,
+                    "movement_type": movement.movement_type,
+                    "quantity": movement.quantity,
+                    "product_name": product.name,
+                    "created_at": new_movement.created_at.isoformat()
+                },
+                timeout=3.0
+            ).raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(
+                status_code=503,
+                detail="Сервис отчётов временно недоступен"
+            )
 
         publish_event("movement_created", product_id)
 
