@@ -90,5 +90,9 @@
       "username": "admin",
       "password": "admin-test-pass"
     }
+  },
+  "realtime": {
+    "type": "sse",
+    "path": "/api/events"
   }
 }

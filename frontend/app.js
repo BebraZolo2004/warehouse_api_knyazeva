@@ -524,3 +524,37 @@ refreshButton.addEventListener("click", loadProducts);
 
 // Первоначальная загрузка товаров
 loadProducts();
+
+// Автоматическое обновление данных через SSE
+const eventSource = new EventSource("/api/events");
+
+eventSource.onmessage = async (event) => {
+    try {
+        const data = JSON.parse(event.data);
+
+        if (
+            data.type === "product_created" ||
+            data.type === "product_updated" ||
+            data.type === "product_deleted" ||
+            data.type === "movement_created"
+        ) {
+            await loadProducts();
+
+            if (
+                selectedProductId !== null &&
+                (
+                    data.product_id === selectedProductId ||
+                    data.type === "product_created"
+                )
+            ) {
+                if (data.type === "product_deleted") {
+                    closeProductDetails();
+                } else {
+                    await openProductDetails(selectedProductId);
+                }
+            }
+        }
+    } catch (error) {
+        console.error("Ошибка обработки SSE-события:", error);
+    }
+};

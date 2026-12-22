@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException, Request, Query, Depends
-from fastapi.responses import Response, JSONResponse
+from fastapi.responses import Response, JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, StrictInt, StrictStr, Field, ConfigDict, field_validator
 from sqlalchemy.orm import Session
@@ -11,6 +11,11 @@ from models import ProductDB, StockMovementDB, UserDB
 from auth import router as auth_router, get_current_user
 from frontend_setup import setup_frontend
 
+import asyncio
+import json
+import queue
+import threading
+
 
 app = FastAPI(
     title="Warehouse API",
@@ -19,7 +24,64 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
+# SSE: подписчики для уведомлений об изменениях товаров
+event_subscribers = set()
+event_subscribers_lock = threading.Lock()
 
+
+def publish_event(
+    event_type: str,
+    product_id: int,
+    name: str = None,
+    article: str = None
+):
+    event_data = json.dumps({
+        "type": event_type,
+        "product_id": product_id,
+        "name": name,
+        "article": article
+    })
+
+    with event_subscribers_lock:
+        subscribers = list(event_subscribers)
+
+    for subscriber in subscribers:
+        subscriber.put(event_data)
+
+
+@app.get("/api/events")
+async def events(request: Request):
+    client_queue = queue.Queue()
+
+    with event_subscribers_lock:
+        event_subscribers.add(client_queue)
+
+    async def event_stream():
+        try:
+            yield "retry: 3000\n\n"
+
+            while not await request.is_disconnected():
+                try:
+                    message = await asyncio.to_thread(
+                        client_queue.get,
+                        True,
+                        15
+                    )
+                    yield f"data: {message}\n\n"
+                except queue.Empty:
+                    yield ": keep-alive\n\n"
+        finally:
+            with event_subscribers_lock:
+                event_subscribers.discard(client_queue)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 # Логирование каждого HTTP-запроса
 import logging
@@ -223,6 +285,13 @@ def create_product(
             detail="Товар с таким артикулом уже существует"
         )
 
+    publish_event(
+        "product_created",
+        new_product.id,
+        new_product.name,
+        new_product.article
+    )
+
     return new_product
 
 
@@ -300,6 +369,8 @@ def update_product(
             detail="Товар с таким артикулом уже существует"
         )
 
+    publish_event("product_updated", db_product.id)
+
     return db_product
 
 
@@ -321,6 +392,8 @@ def delete_product(
 
     db.delete(product)
     db.commit()
+
+    publish_event("product_deleted", product_id)
 
     return Response(status_code=204)
 
@@ -375,6 +448,8 @@ def create_movement(
         # Сохраняем остаток и движение одной транзакцией
         db.commit()
         db.refresh(new_movement)
+
+        publish_event("movement_created", product_id)
 
         return new_movement
 
